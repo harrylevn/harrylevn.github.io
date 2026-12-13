@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Battle Tank map</title>
+<meta name="description" content="A Battle Tank map shared from CONSTRUCTION. Open it in the game to play it.">
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0c0c10; color: #eee; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         display: flex; align-items: center; justify-content: center; padding: 24px; }
+  main { width: 100%; max-width: 520px; min-width: 0; text-align: center; }
+  html, body { overflow-x: hidden; }
+  .brick { height: 14px; background: repeating-linear-gradient(90deg, #b45028 0 30px, #3a1a0c 30px 32px); margin-bottom: 20px; border-radius: 2px; }
+  h1 { font-size: 15px; letter-spacing: .18em; color: #ffc42e; margin: 0 0 4px; }
+  h2 { font-size: 26px; margin: 0; letter-spacing: .04em; word-break: break-word; }
+  .meta { color: #9a9aa6; margin: 4px 0 18px; font-size: 14px; letter-spacing: .06em; }
+  canvas { width: 100%; image-rendering: pixelated; border: 2px solid #2a2a33; background: #000; border-radius: 4px; }
+  .btn { display: block; margin: 12px 0 0; padding: 14px; border-radius: 10px; font-weight: 700; text-decoration: none; letter-spacing: .04em; }
+  .primary { background: #ffc42e; color: #111; }
+  .store { background: #1d1d24; color: #eee; border: 1px solid #33333d; }
+  .row { display: flex; gap: 10px; } .row .btn { flex: 1; }
+  .note { color: #8a8a96; font-size: 13px; margin-top: 18px; }
+  code { display: block; margin-top: 8px; padding: 10px; background: #15151b; border-radius: 8px; color: #cfcfd8; font-size: 11px;
+         word-break: break-all; text-align: left; user-select: all; }
+  button.copy { margin-top: 8px; background: none; border: 1px solid #33333d; color: #ccc; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 13px; }
+  .bad { color: #e43c20; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brick"></div>
+  <h1>BATTLE TANK MAP</h1>
+  <h2 id="name">Shared map</h2>
+  <div class="meta" id="meta"></div>
+  <canvas id="map" width="40" height="26" hidden></canvas>
+  <a class="btn primary" id="open" href="#">Open in Battle Tank</a>
+  <div class="row">
+    <a class="btn store" href="https://apps.apple.com/app/id725233886">App Store</a>
+    <a class="btn store" href="https://play.google.com/store/apps/details?id=com.HarryLe.BattleTank">Google Play</a>
+  </div>
+  <p class="note">No game yet? Install it, then come back and tap <b>Open in Battle Tank</b>.<br>
+    Or copy the code and paste it in CONSTRUCTION → MY MAPS → IMPORT.</p>
+  <code id="code"></code>
+  <button class="copy" id="copy">Copy code</button>
+</main>
+<script>
+(function () {
+  // The share code is BTMapDoc's: "BT6" + base64url(zlib(binary)), see BattleTank/Maps/BTMapDoc.m.
+  var m = /BT6[A-Za-z0-9_-]+/.exec(location.hash + location.search);
+  var code = m ? m[0] : "";
+  var $ = function (id) { return document.getElementById(id); };
+  $("code").textContent = code || "No map in this link.";
+  var ua = navigator.userAgent;
+  var android = /Android/i.test(ua);
+  var deep = "battletank://map/" + code;
+  $("open").href = android
+    ? "intent://map/" + code + "#Intent;scheme=battletank;package=com.HarryLe.BattleTank;S.browser_fallback_url=" +
+      encodeURIComponent("https://play.google.com/store/apps/details?id=com.HarryLe.BattleTank") + ";end"
+    : deep;
+  $("copy").onclick = function () {
+    navigator.clipboard && navigator.clipboard.writeText(code).then(function () { $("copy").textContent = "Copied"; });
+  };
+  if (!code) { $("name").textContent = "No map here"; $("name").className = "bad"; return; }
+
+  var goals = ["DEFEND", "VILLAGE", "ASSAULT", "SURVIVE", "ESCORT", "VERSUS"];
+  var nib = ".BSTWIHP=|RD";
+  var colour = { ".": "#000", B: "#b45028", S: "#bcbcbc", T: "#2e8b22", W: "#2c5ce0", I: "#d8f0ff", H: "#c8a060",
+                 P: "#50b040", "=": "#8b5a2b", "|": "#8b5a2b", R: "#6e6458", D: "#505050" };
+  var b64 = code.slice(3).replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  var bytes;
+  try { bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); }); } catch (e) { return; }
+  if (!("DecompressionStream" in window)) return;
+  new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer().then(function (buf) {
+    var p = new Uint8Array(buf), at = 0;
+    var u8 = function () { return p[at++]; };
+    if (u8() !== 1) return;
+    var grid = [];
+    for (var i = 0; i < 520; i++) { var b = u8(); grid.push(nib[b >> 4] || ".", nib[b & 15] || "."); }
+    var goal = u8(), bomber = u8(); at += 6;                           // enemies, mix, lives, time (2), huts
+    var flags = u8(); at++;                                             // origin
+    var pieces = [];
+    var n = u8(); for (i = 0; i < n; i++) pieces.push([u8(), u8(), "#fff"]);
+    pieces.push([u8(), u8(), "#f0d030"]); var p2 = [u8(), u8(), "#40c040"]; if (flags & 2) pieces.push(p2);
+    n = u8(); for (i = 0; i < n; i++) pieces.push([u8(), u8(), "#d82828"]);
+    n = u8(); var units = []; for (i = 0; i < n; i++) units.push([u8(), u8(), u8(), u8()]);
+    n = u8(); var items = []; for (i = 0; i < n; i++) items.push([u8(), u8(), u8()]);
+    n = u8(); var route = []; for (i = 0; i < n; i++) route.push([u8(), u8()]);
+    var str = function () { var l = u8(); var s = new TextDecoder().decode(p.slice(at, at + l)); at += l; return s; };
+    var name = str(), author = str();
+
+    var c = $("map"), g = c.getContext("2d");
+    for (var y = 0; y < 26; y++) for (var x = 0; x < 40; x++) { g.fillStyle = colour[grid[y * 40 + x]] || "#000"; g.fillRect(x, y, 1, 1); }
+    var sq = function (x, y, col, s) { g.fillStyle = col; g.fillRect(x, y, s || 2, s || 2); };
+    route.forEach(function (r) { sq(r[0] * 2, r[1] * 2, "#e0c040"); });
+    units.forEach(function (u) { sq(u[1] * 2, u[2] * 2, "#7a5a1e", u[0] === 3 ? 4 : 2); });
+    items.forEach(function (it) { sq(it[1] * 2, it[2] * 2, "#ff60c0"); });
+    pieces.forEach(function (q) { sq(q[0], q[1], q[2]); });
+    c.hidden = false;
+
+    $("name").textContent = name || "Shared map";
+    $("meta").textContent = (goals[goal] || "DEFEND") + (bomber ? " · BOMBERS" : "") + (author ? " · BY " + author : "");
+    document.title = (name || "Map") + " · Battle Tank";
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>
